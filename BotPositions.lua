@@ -181,6 +181,20 @@ end
 -- Reply state for the command the tab just sent.  Only the position verbs are
 -- accepted, so other `.tb cmd` traffic cannot overwrite this tab.
 local reply
+-- The module's chat form splits its words with h3::Split, so the same trailing
+-- #token the `.tb cmd` form documents is accepted on party/whisper chat and is
+-- echoed on every cmd/error line. Each sent command gets a fresh token so a
+-- previous cursor request's cancelled/timeout reply cannot be mistaken for it.
+local replySeq = 0
+
+local function nextReplyToken()
+    replySeq = replySeq + 1
+    return "pos" .. replySeq
+end
+
+local function messageToken(msg)
+    return string.match(msg or "", "%s#([%w_.:-]+)%s*$")
+end
 
 local function fieldDecoder(value)
     if not value then return "" end
@@ -296,6 +310,18 @@ end
 -- tab's open position command so Comms.lua can stop looking at it.
 function TB.ParsePositionMessage(msg)
     if not reply or not reply.open then return false end
+    -- A later command cancels an older cursor request first; the server answers
+    -- the OLD token with error code=cancelled before the new command's reply.
+    -- Only the token this tab sent may drive the open command.
+    local incomingToken = messageToken(msg)
+    if reply.token and incomingToken ~= reply.token then
+        -- Swallow only the old cursor request's cancellation; ordinary system
+        -- chat (and another command's batch) belongs to the rest of the addon.
+        if string.find(msg or "", "^error%s+code=cancelled%f[%s]") and string.find(msg or "", "cmd=cmd") then
+            return true
+        end
+        return false
+    end
     -- A cursor placement answers twice: the waiting reply, then the real one
     -- when the player's minimap ping arrives. Keep the second window open for
     -- the server's own 30 s wait.
@@ -308,8 +334,10 @@ function TB.ParsePositionMessage(msg)
         local afterCursor = reply.cursorPending
         if afterCursor then
             -- The second reply to the same cursor request: start its head
-            -- afresh, but keep reading until its own cmd-end.
+            -- afresh, but keep reading until its own cmd-end. The completion
+            -- is a fresh batch, so its normal placement rows get a fresh 20 s.
             reply.cursorPending = false
+            reply.at = now()
             reply.head = nil
             reply.rows = {}
             reply.refused = {}
@@ -366,7 +394,9 @@ end
 function TB.SendPositionCommand(cmd)
     cmd = TB.Trim(cmd or "")
     if cmd == "" then return false end
-    local ok, why = sendChat(cmd)
+    local token = nextReplyToken()
+    local wire = cmd .. " #" .. token
+    local ok, why = sendChat(wire)
     if not ok then
         local text = "|cffffb040Not sent:|r " .. (why or "chat unavailable")
         if why == "in combat" then
@@ -378,7 +408,7 @@ function TB.SendPositionCommand(cmd)
         setFeedback(text, "err")
         return false
     end
-    reply = { at = now(), open = true, awaiting = true, rows = {}, refused = {} }
+    reply = { at = now(), open = true, awaiting = true, rows = {}, refused = {}, token = token, command = cmd }
     if TB.SetStatus then TB.SetStatus("Position command sent.", "pending") end
     setFeedback("|cffb8b8b8Sent:|r " .. cmd .. "\nWaiting for the bots...", "pending")
     return true
@@ -510,7 +540,6 @@ function TB.CreatePositionsTab(parent)
                     .. "The add-on cannot send the ping for you.", "pending")
             end
         end)
-    setTooltip(cursor)
 
     tab.cursorHint = tab:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     tab.cursorHint:SetPoint("TOPLEFT", tab, "TOPLEFT", 6, -144)
