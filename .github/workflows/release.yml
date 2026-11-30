@@ -167,7 +167,7 @@ jobs:
               "footer": {"text": repo},
           }
           req = urllib.request.Request(
-              os.environ["DISCORD_WEBHOOK_URL"].split("?")[0] + "?thread_id=1576938061080694947",
+              os.environ["DISCORD_WEBHOOK_URL"].split("?")[0] + "?thread_id=1576937544476663949",
               data=json.dumps({"username": "TortoiseBotsForeverManager Releases", "embeds": [embed]}).encode(),
               headers={"Content-Type": "application/json", "User-Agent": "TortoiseBotsForeverManager-Release-Notifier/1.0"},
           )
