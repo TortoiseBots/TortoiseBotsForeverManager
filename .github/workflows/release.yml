@@ -137,3 +137,40 @@ jobs:
             --title "TortoiseBotsForeverManager $TAG" \
             "${NOTES[@]}" \
             --latest
+
+      - name: Post the release to Discord
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          TAG: ${{ steps.version.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          # One post per release in the addon's thread on the addons forum.
+          if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+            echo "No DISCORD_WEBHOOK_URL secret, skipping the Discord post"; exit 0
+          fi
+          gh release view "$TAG" --repo "$REPO" --json body --jq .body > /tmp/discord_notes.md
+          python3 - <<'PY'
+          import json, os, urllib.request
+          tag, repo = os.environ["TAG"], os.environ["REPO"]
+          notes = open("/tmp/discord_notes.md", encoding="utf-8").read().strip()
+          release_url = f"https://github.com/{repo}/releases/tag/{tag}"
+          if len(notes) > 3900:
+              notes = notes[:3900].rsplit("\n", 1)[0] + f"\n\n[Full list on GitHub]({release_url})"
+          embed = {
+              "title": f"TortoiseBotsForeverManager {tag}",
+              "url": release_url,
+              "description": notes,
+              "color": 0x2ECC71,
+              "fields": [{"name": "Download (.zip)",
+                          "value": f"[TortoiseBotsForeverManager.zip](https://github.com/{repo}/releases/download/{tag}/TortoiseBotsForeverManager.zip)"}],
+              "footer": {"text": repo},
+          }
+          req = urllib.request.Request(
+              os.environ["DISCORD_WEBHOOK_URL"].split("?")[0] + "?thread_id=1576938061080694947",
+              data=json.dumps({"username": "TortoiseBotsForeverManager Releases", "embeds": [embed]}).encode(),
+              headers={"Content-Type": "application/json", "User-Agent": "TortoiseBotsForeverManager-Release-Notifier/1.0"},
+          )
+          urllib.request.urlopen(req, timeout=15)
+          print(f"Posted {tag} to Discord")
+          PY
