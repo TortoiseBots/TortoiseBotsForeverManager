@@ -2,6 +2,22 @@
 
 All notable changes to TortoiseBotsForeverManager are documented here.
 
+## v1.0.1 (2026-11-30)
+
+## What's Changed
+* fix: a typed-in release version always wins by @Sagiroth in https://github.com/TortoiseBots/TortoiseBotsForeverManager/pull/15
+* Hire tab for servers that allow hiring anywhere by @Sagiroth in https://github.com/TortoiseBots/TortoiseBotsForeverManager/pull/17
+* Repair tooltip names field repair bots by @Sagiroth in https://github.com/TortoiseBots/TortoiseBotsForeverManager/pull/20
+* Armory tab and Bot Panel gear readiness by @Sagiroth in https://github.com/TortoiseBots/TortoiseBotsForeverManager/pull/21
+* Positions tab: place, rally and fall back (TortoiseBotsForever#15) by @waterys419 in https://github.com/TortoiseBots/TortoiseBotsForeverManager/pull/22
+* feat: releases via the shared workflow, with a Discord post by @Sagiroth in https://github.com/TortoiseBots/TortoiseBotsForeverManager/pull/24
+* ci: Discord post number from a repository variable by @Sagiroth in https://github.com/TortoiseBots/TortoiseBotsForeverManager/pull/25
+
+
+**Full Changelog**: https://github.com/TortoiseBots/TortoiseBotsForeverManager/compare/v1.0.0...v1.0.1
+
+---
+
 ## v1.0.0 (2026-11-24)
 
 ### Release & Changelog Automation
