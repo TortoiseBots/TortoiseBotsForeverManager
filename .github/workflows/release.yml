@@ -34,5 +34,5 @@ jobs:
         lua5.1 tests/regression.lua .
         lua5.1 tests/lint.lua .
         sh tests/ui_smoke.sh .
-      discord_thread_id: "1576937544476663949"
+      discord_thread_id: ${{ vars.DISCORD_RELEASES_THREAD_ID }}
     secrets: inherit
