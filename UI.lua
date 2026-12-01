@@ -2825,6 +2825,7 @@ end
                 local targeted = false
                 if UnitExists and UnitExists("target") and UnitName then
                     local targetName = UnitName("target")
+                    if TB.PlainString then targetName = TB.PlainString(targetName) end
                     targeted = targetName and targetName == name or false
                 end
                 if targeted then

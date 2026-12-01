@@ -529,6 +529,27 @@ return function(ctx)
     assert(not chatFilters.CHAT_MSG_SYSTEM(nil, "CHAT_MSG_SYSTEM", "error code=no-recipe cmd=craftorder msg=4234 #co3"),
         "craftorder error lines must stay visible in chat")
 
+    -- Secret string values (WoW 12.x combat/target APIs) must not raise on string ops.
+    local origIsSecret = _G.issecretvalue
+    local secretTag = {}
+    _G.issecretvalue = function(v) return v == secretTag end
+    assert(TB.PlainString(secretTag) == nil, "PlainString should return nil for secret value")
+    assert(TB.PlainString("Alpha") == "Alpha", "PlainString should pass plain strings through")
+    assert(TB.Trim(secretTag) == "", "Trim should return empty string for secret value")
+    assert(TB.NormalizeName(secretTag) == nil, "NormalizeName should return nil for secret value")
+    UnitGUID = function() return secretTag end
+    assert(F.TargetGuidHex("target") == nil, "TargetGuidHex should ignore secret GUID")
+    UnitExists = function() return true end
+    UnitIsPlayer = function() return true end
+    UnitIsUnit = function() return false end
+    UnitInParty = function() return true end
+    UnitInRaid = function() return false end
+    UnitName = function(u) return u == "target" and secretTag or "Hero" end
+    TB.PartyCount = function() return 0 end
+    TB.RaidCount = function() return 0 end
+    assert(F.OrderScope() == "party", "OrderScope should fall back when target name is secret")
+    _G.issecretvalue = origIsSecret
+
     -- Restore globals
     TB.ServerCapabilitiesKnown = origCapsKnown
     TB.SetStatus = origSetStatus
