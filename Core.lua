@@ -849,7 +849,9 @@ SlashCmdList["TORTOISEBOTSMANAGER"] = function(msg)
     local _, _, bagsName = string.find(msg, "^bags%s*(%S*)$")
     if bagsName then
         -- "/tbfm bags <name>", or the targeted bot when no name is given.
-        local name = bagsName ~= "" and bagsName or (UnitName and UnitName("target")) or nil
+        local targetName = UnitName and UnitName("target")
+        if TB.PlainString then targetName = TB.PlainString(targetName) end
+        local name = bagsName ~= "" and bagsName or targetName or nil
         if name and TB.OpenBotPanel then TB.OpenBotPanel(name) else TB.Print("Usage: /tbfm bags <bot name> (or target the bot)") end
         return
     end

@@ -4,6 +4,7 @@ local C = TB.C
 
 -- strings
 function TB.Trim(s)
+    if _G.issecretvalue and _G.issecretvalue(s) then return "" end
     s = s or ""
     s = string.gsub(s, "^%s+", "")
     return string.gsub(s, "%s+$", "")

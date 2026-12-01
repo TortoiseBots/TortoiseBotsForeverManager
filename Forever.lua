@@ -178,6 +178,7 @@ end
 function F.TargetGuidHex(unit)
     if not UnitGUID then return nil end
     local guid = UnitGUID(unit or "target")
+    if TB.PlainString then guid = TB.PlainString(guid) end
     if type(guid) ~= "string" or guid == "" then return nil end
     local parts = {}
     for p in string.gmatch(guid, "[^-]+") do parts[#parts + 1] = p end
@@ -209,7 +210,9 @@ local function orderScope()
     if UnitExists and UnitExists("target") and UnitIsPlayer and UnitIsPlayer("target")
         and not (UnitIsUnit and UnitIsUnit("target", "player"))
         and ((UnitInParty and UnitInParty("target")) or (UnitInRaid and UnitInRaid("target"))) then
-        return UnitName("target")
+        local targetName = UnitName and UnitName("target")
+        if TB.PlainString then targetName = TB.PlainString(targetName) end
+        if targetName then return targetName end
     end
     local player = me()
     if player and inGroup() then

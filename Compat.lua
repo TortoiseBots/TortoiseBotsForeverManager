@@ -128,11 +128,16 @@ function TB.EnsureBackdrop(frame)
     return frame
 end
 
--- Secret values: the modern client may hand an addon a unit's health or power
--- as a "secret" number. A status bar takes it, but comparing or dividing it
--- raises an error, so only a plain number is returned here (else nil).
+-- Secret values: the modern client may hand an addon a unit's health, power,
+-- name or GUID as a "secret" value. Comparing, dividing or running string ops
+-- on it raises an error, so only a plain value is returned here (else nil).
 function TB.PlainNumber(value)
     if _G.issecretvalue and _G.issecretvalue(value) then return nil end
+    return value
+end
+
+function TB.PlainString(value)
+    if value == nil or (_G.issecretvalue and _G.issecretvalue(value)) then return nil end
     return value
 end
 
