@@ -2,6 +2,16 @@
 
 All notable changes to TortoiseBotsForeverManager are documented here.
 
+## v1.0.2 (2026-12-01)
+
+## What's Changed
+* Fix Lua errors when targeting units during combat (secret strings) by @Sagiroth in https://github.com/TortoiseBots/TortoiseBotsForeverManager/pull/26
+
+
+**Full Changelog**: https://github.com/TortoiseBots/TortoiseBotsForeverManager/compare/v1.0.1...v1.0.2
+
+---
+
 ## v1.0.1 (2026-11-30)
 
 ## What's Changed
