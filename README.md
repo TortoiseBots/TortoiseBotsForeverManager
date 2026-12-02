@@ -23,7 +23,7 @@ with `.tb` bridge fallbacks for GM accounts.
 | Fight | Camp |
 | :---: | :---: |
 | <img src="docs/screenshots/fight.png" width="400" alt="Fight tab"> | <img src="docs/screenshots/camp.png" width="400" alt="Camp tab"> |
-| **Party** | **Guild (WIP)** |
+| **Party** | **Guild** |
 | <img src="docs/screenshots/party.png" width="400" alt="Party tab"> | <img src="docs/screenshots/guild.png" width="400" alt="Guild tab"> |
 
 <sub>Rendered offline via `tools/preview` (grey = not available yet).</sub>

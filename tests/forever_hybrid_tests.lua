@@ -153,6 +153,32 @@ return function(ctx)
     assert(F.Native("action stop") == true, "old-server fallback: every command is native")
     assert(F.Route("action stop") == "native", "old-server fallback: Route is native")
 
+    -- 7. The guild-orders capability routes `order ...` natively even when
+    -- the VERBS list does not repeat the verb (its own advertisement).
+    resetState()
+    TB.ServerCapabilitiesKnown = function() return true end
+    TB.OnSystemMessage("TBM:VERBS_BEGIN|1")
+    TB.OnSystemMessage("TBM:VERBS|roster")
+    TB.OnSystemMessage("TBM:VERBS_END")
+    TB.OnSystemMessage("TBM:CAPS|guild-orders,guild-order-steps")
+    assert(F.Native("order list") == true, "order list is native on the guild-orders cap")
+    assert(F.Native("order Alpha craft 1 1") == true, "order gives are native on the cap")
+    assert(F.Native("order Alpha enchant 7428 inf gold=500 bring=10940") == true,
+        "order enchant options are native on the cap")
+    assert(F.Route("order Alpha meet") == "native", "order meet routes native on the cap")
+    assert(F.Native("action stop") == false, "other verbs stay unlisted")
+    assert(TB.HasOrderCapability(), "the cap enables the order controls")
+    TB.OnSystemMessage("TBM:VERBS_BEGIN|2")
+    TB.OnSystemMessage("TBM:VERBS|roster,order")
+    TB.OnSystemMessage("TBM:VERBS_END")
+    TB.OnSystemMessage("TBM:CAPS|")
+    assert(F.Native("order list") == true, "the order verb alone is native")
+    assert(TB.HasOrderCapability(), "the order verb alone enables the order controls")
+    TB.OnSystemMessage("TBM:CAPS|")
+    TB.OnSystemMessage("TBM:VERBS|roster")
+    assert(F.Native("order list") == false, "no cap and no verb leaves order unlisted")
+    assert(not TB.HasOrderCapability(), "no cap and no verb disables the order controls")
+
     -- 8. Counted VERBS stream: chunks accumulate, END commits only on match.
     resetState()
     TB.OnSystemMessage("TBM:VERBS_BEGIN|3")

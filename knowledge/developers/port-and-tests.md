@@ -18,7 +18,7 @@ sources:
 
 - `PROTOCOL.md` — Addon <-> server protocol matching TortoiseBotsManager 2.4.1.[^protocol-md]
 - `PORT-NOTES.md` — Changes for the modern WoW Forever client API and remaining in-game checks.[^port-notes]
-- `Forever.lua` — Transport and `.tb` GM command bridge while full native protocol verbs are being ported.
+- `Forever.lua` / `ForeverHybrid.lua` — Native `TBM:VERBS` / `TBM:CAPS` routing with the `.tb` GM command bridge as fallback.
 
 # Tests
 

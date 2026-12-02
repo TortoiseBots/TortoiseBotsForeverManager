@@ -1,9 +1,8 @@
 # TortoiseBots Forever Manager: addon ↔ server protocol
 
 > [!NOTE]
-> **Today the TortoiseBotsForever server does not speak this protocol yet.** It only has GM test commands
-> (`.tb <sub>`), so the addon runs in bridge mode: see "Bridge mode" in `PORT-NOTES.md`. This file is the target
-> contract: once the server answers `roster` with `TBM:CAPS`, the addon uses it with no update.
+> **The TortoiseBotsForever server speaks this protocol now** (`TBM:VERBS`, `TBM:CAPS`, the `TBM:ORDER*` streams and
+> the `order` verb). Older builds without it still run in bridge mode: see "Bridge mode" in `PORT-NOTES.md`.
 
 This is the wire contract between **TortoiseBotsForeverManager** (this addon) and the server module. It is the same
 as TortoiseBotsManager 2.4.1, so the server side can reuse the TortoiseBots command layer unchanged. Only the
@@ -109,8 +108,8 @@ are listed with each command; `ACK`/`ERR` mean `TBM:ACTION_ACK|…` / `TBM:ACTIO
 |---|---|
 | `order list` | `TBM:ORDER_ACCESS|…`, `TBM:ORDER_BEGIN|<n>`, `TBM:ORDER|…` rows, `TBM:ORDER_END` |
 | `order search <Bot> <farm\|buy\|craft> [cat=<c>] <text>` / `order search <Bot> enchant <text>` | `TBM:ORDER_ITEMS_*` or `TBM:ORDER_ENCHANTS_*` stream |
-| `order <Bot> <farm\|buy\|craft> <itemId> <n> [hours\|inf] [keep] [gold=<copper>] [bring=<ids>]` | `ACK order|bot:<Bot>|1|<verb>`, `ERR order|<code>|<message>` |
-| `order <Bot> enchant <spellId>` / `order <Bot> preview …` | same `ACK order …` |
+| `order <Bot> <farm\|buy\|craft> <itemId> <n> [hours\|inf] [keep] [gold=<copper>] [bring=<ids>]` | `ACK order\|bot:<Bot>\|1\|<verb>`, `ERR order\|<code>\|<message>` |
+| `order <Bot> enchant <spellId> [hours\|inf] [gold=<copper>] [bring=<ids>]` / `order <Bot> preview …` | same `ACK order …` |
 | `order <Bot> cancel` / `remove` | `ACK order …` |
 | `order <Bot> steps` | `TBM:ORDER_STEPS_BEGIN|<bot>|<n>|<dropped>`, `TBM:ORDER_STEP|…`, `TBM:ORDER_STEPS_END|<bot>` |
 | `order access` / `order rank <i>` / `order reassign <sub> <new>` | `ACK order …` + `TBM:ORDER_ACCESS|…` |
@@ -191,13 +190,15 @@ TBM:ORDER_END
 TBM:ORDER_ACCESS|<rankIndex>|<rankName>|<tabsOk>|<tabsDenied>|<gold 0|1>|<canSetRank 0|1>
 TBM:ORDER_ITEMS_BEGIN|<n> / TBM:ORDER_ITEM|<itemId>|<item>|<quality>|<sources>|<minLevel>|<skill>|<verdict>|<zone>|<chance>|<difficulty>|<category> / TBM:ORDER_ITEMS_END
 TBM:ORDER_ENCHANTS_BEGIN|<n> / TBM:ORDER_ENCHANT|<spellId>|<name>|<slot>|<reqSkill>|<verdict>|<reagents> / TBM:ORDER_ENCHANTS_END
-TBM:ORDER_WHO_BEGIN|<n> / TBM:ORDER_WHO|<type>|<itemId>|<item>|<count>|<bot|->|<skill>|<have:…> / TBM:ORDER_WHO_END
+TBM:ORDER_WHO_BEGIN|<kind>|<n> / TBM:ORDER_WHO|<kind>|<itemId>|<item>|<quality>|<slot>|<reqSkill>|<bots> / TBM:ORDER_WHO_END
 TBM:ORDER_STEPS_BEGIN|<bot>|<n>|<dropped> / TBM:ORDER_STEP|<bot>|<ageSec>|<state>|<reason>|<step>|<itemId> / TBM:ORDER_STEPS_END|<bot>
 TBM:ORDER_PREVIEW|…                        (same row shape as ORDER)
 ```
 `ORDER` inside `BEGIN/END` replaces the whole list; outside a stream it updates one bot's
 row. `need`/`reagents` are `itemId:need:have;…` (or `-`); `bring` is a comma list of
-ticked item ids (or `-`). Step lists are memory-only and capped by the server.
+ticked item ids (or `-`). `ORDER_WHO` `<bots>` is `name:skill:have:need:busy;…` (online
+bots only, `busy` 1 while that bot runs an order). Step lists are memory-only and capped
+by the server.
 
 ### Loot, run, server info
 ```

@@ -194,15 +194,8 @@ local function createWindow()
     TB.StyleCloseButton(close, -7, -6)
     close:SetScript("OnClick", function(self, button) TB.CloseActiveOrders() end)
 
-    local wip = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    wip:SetPoint("TOPLEFT", win, "TOPLEFT", 12, -36)
-    wip:SetWidth(AW - 24); wip:SetJustifyH("LEFT")
-    wip:SetText("Work in progress, there may be bugs")
-    TB.SetTextColor(wip, { 1, 0.82, 0, 1 })
-    win.wipNote = wip
-
     local hint = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    hint:SetPoint("TOPLEFT", win, "TOPLEFT", 12, -50)
+    hint:SetPoint("TOPLEFT", win, "TOPLEFT", 12, -36)
     hint:SetWidth(AW - 24); hint:SetJustifyH("LEFT")
     hint:SetText("Click an order to see what the bot is doing.")
     TB.SetTextColor(hint, color("muted"))

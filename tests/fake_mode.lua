@@ -14,7 +14,9 @@ local before = table.getn(sent)
 assert(TB.SendBotCommand("roster"), "the fake server accepts a roster request")
 assert(table.getn(sent) == before, "fake mode must not put a .bot line in chat")
 assert(TB.serverVersion == "v2.4.1-forever", "the fake server reports its version")
-assert(TB._serverCaps and TB._serverCaps.order, "the fake server reports capabilities")
+assert(TB._serverCaps and TB._serverCaps["guild-orders"], "the fake server reports the guild order capability")
+assert(TB._serverCaps["guild-order-steps"], "the fake server reports order steps")
+assert(not TB._serverCaps["guild-order-nobuy"], "the fake server allows player Buy orders")
 local alpha = TB.GetState("Alpha")
 assert(alpha and alpha.serverState == "online" and alpha.classId == 1,
     "the fake roster row is committed (state, class)")
@@ -39,6 +41,16 @@ local first = orders and orders[1]
 assert(first and first.bot == "Goldie" and first.type == "craft"
     and first.state == "waiting" and first.want == 10,
     "the fake order row is committed")
+assert(TB.HasOrderCapability(), "the fake guild-orders cap enables the order controls")
+assert(table.getn(orders) == 2 and orders[2].bot == "Silver" and orders[2].parent == "Goldie",
+    "the fake list carries a sub-order under its parent")
+assert(TB.GetBotOrder("Goldie").step == "craft" and table.getn(TB.GetBotOrder("Goldie").need) == 2,
+    "the fake order row carries its step and need list")
+advanceTime(5)
+assert(TB.SendBotCommand("order Goldie steps"), "the fake server answers an order steps request")
+local steps = TB.OrderStepsList("Goldie")
+assert(table.getn(steps) == 2 and string.find(steps[1].text, "bank", 1, true),
+    "the fake step history is committed newest first")
 
 advanceTime(5)
 assert(TB.SendBotCommand("behavior Alpha"), "the fake server answers a behaviour request")

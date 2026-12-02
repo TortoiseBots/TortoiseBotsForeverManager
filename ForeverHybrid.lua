@@ -46,6 +46,12 @@ function F.IsVerbNative(cmd)
     local verb, exactAction, noNumAction, subAction = F.CommandTokens(cmd)
     if not verb then return false end
     if verb ~= "action" then
+        -- The guild-orders token is the order verb's own advertisement: a
+        -- server that advertises the feature answers `order ...` even when
+        -- the VERBS list does not repeat the verb.
+        if verb == "order" and TB.HasServerCapability and TB.HasServerCapability("guild-orders") then
+            return true
+        end
         return TB.HasServerVerb(verb)
     end
     if exactAction and TB.HasServerVerb(exactAction) then return true end

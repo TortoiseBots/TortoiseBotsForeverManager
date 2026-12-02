@@ -1,13 +1,11 @@
--- TortoiseBotsForever bridge (WIP).
+-- TortoiseBotsForever bridge.
 --
--- The addon speaks the TortoiseBots `.bot` protocol. The TortoiseBotsForever
--- server module does not have that command layer yet: today it only has the
--- GM test commands `.tb <sub>`. Until the server answers with TBM:CAPS, the
--- few addon commands that have a `.tb` twin are translated here, and every
--- other feature is shown as "Not currently available".
---
--- Once the server advertises its capabilities (native protocol), this file
--- steps aside and the addon runs exactly as on TortoiseBots.
+-- The addon speaks the TortoiseBots `.bot` protocol. ForeverCore's module now
+-- answers it natively (TBM:VERBS / TBM:CAPS, see ForeverHybrid.lua); the GM
+-- `.tb <sub>` bridge here remains for commands the native protocol lacks and
+-- for servers that only advertise `tb-gm`. Until a handshake arrives, the few
+-- addon commands with a `.tb` twin are translated here and every other feature
+-- is shown as "Not currently available".
 
 TortoiseBots = TortoiseBots or {}
 local TB = TortoiseBots

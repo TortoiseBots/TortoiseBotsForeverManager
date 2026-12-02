@@ -144,6 +144,8 @@ local function now() return (GetTime and GetTime()) or 0 end
 -- ── capability gate + permission ─────────────────────────────────────────
 function TB.HasOrderCapability()
     if TB.HasServerCapability and TB.HasServerCapability(CAP) then return true end
+    -- A server that registers the verb but forgot the token still answers.
+    if TB.HasServerVerb and TB.HasServerVerb("order") then return true end
     if TB.Forever and not TB.Forever.Native("order list") and TB.Forever.Available("order list") then
         return true
     end
@@ -2156,16 +2158,17 @@ function TB.SendOrderEnchantSearch(bot, text)
     return TB.SendOrderSearch(bot, "enchant", text)
 end
 
--- Ask what the bot would do for one pick: farm and craft only, one request
--- per pick change (never on a timer). Buy previews would promise finished
--- goods the server refuses, so they never go out.
+-- Ask what the bot would do for one pick: farm, craft and (when the server
+-- allows player Buy orders) buy, one request per pick change (never on a
+-- timer). Enchant has no preview (materials arrive by trade).
 function TB.RequestOrderPreview(bot, kind, itemId, amount, bring)
     if not TB.HasOrderCapability() then return false end
     bot = norm(bot)
     kind = string.lower(trim(kind or ""))
     itemId = math.floor(tonumber(itemId) or 0)
     amount = TB.ClampOrderAmount(amount)
-    if not bot or (kind ~= "farm" and kind ~= "craft") then return false end
+    if not bot or (kind ~= "farm" and kind ~= "craft" and kind ~= "buy") then return false end
+    if kind == "buy" and not TB.PlayerBuyAllowed() then return false end
     if itemId <= 0 then return false end
     local bringText = TB.OrderBringText(bring)
     if bringText == "-" then bringText = nil end
@@ -2227,11 +2230,27 @@ function TB.SendOrderGive(bot, kind, itemId, amount, hours, keep, gold, bring)
     if not bot or (kind ~= "farm" and kind ~= "buy" and kind ~= "craft" and kind ~= "enchant") then return false end
     if kind == "buy" and not TB.PlayerBuyAllowed() then return false end
     if itemId <= 0 then return false end
+    gold = TB.ClampOrderGold(gold)
     if kind == "enchant" then
-        return TB.SendBotCommand("order " .. bot .. " enchant " .. itemId)
+        local bringText = TB.OrderBringText(bring)
+        if bringText == "-" then bringText = nil end
+        local text = "order " .. bot .. " enchant " .. itemId
+        if hours ~= nil then
+            if isInf(hours) then text = text .. " inf"
+            else text = text .. " " .. TB.ClampOrderHours(hours) end
+        end
+        if gold ~= nil then text = text .. " gold=" .. gold end
+        if bringText then text = text .. " bring=" .. bringText end
+        if hours ~= nil or gold ~= nil or bringText then
+            pendingGive = { bot = bot, kind = kind, itemId = itemId, amount = 1,
+                hours = hours, keep = false, gold = gold, bring = bringText }
+        else
+            pendingGive = nil
+        end
+        giveWaitUntil = now() + GIVE_ANSWER_WAIT
+        return TB.SendBotCommand(text)
     end
     amount = TB.ClampOrderAmount(amount)
-    gold = TB.ClampOrderGold(gold)
     local bringText = TB.OrderBringText(bring)
     if bringText == "-" then bringText = nil end
     local text = "order " .. bot .. " " .. kind .. " " .. itemId .. " " .. amount
@@ -2699,6 +2718,7 @@ function TB.SetOrderKind(kind)
     selectedItemId = nil
     orderPreview = nil
     previewPending = nil
+    orderBring = {}
     lastSearch = { bot = windowBot, kind = kind, text = "", cat = orderCat, items = {} }
     if TB.RefreshOrderWindow then TB.RefreshOrderWindow() end
     -- A new kind re-runs a valid search at once: verdicts differ per kind
@@ -2837,13 +2857,21 @@ end
 function TB.SetOrderSelection(itemId)
     itemId = tonumber(itemId)
     selectedItemId = itemId and math.floor(itemId) or nil
-    -- A fresh pick asks at once: farm and craft only, Buy and Enchant have no preview.
+    -- A fresh pick asks at once: farm, craft and allowed Buy orders have a
+    -- preview; Enchant has none.
     orderPreview = nil
     previewPending = nil
     previewDueAt = nil
-    if selectedItemId and windowBot
-        and (orderKind == "farm" or orderKind == "craft") then
-        TB.RequestOrderPreview(windowBot, orderKind, selectedItemId, orderAmount, orderBring)
+    if selectedItemId and windowBot then
+        if orderKind == "farm" or orderKind == "craft" or orderKind == "buy" then
+            TB.RequestOrderPreview(windowBot, orderKind, selectedItemId, orderAmount, orderBring)
+        elseif orderKind == "enchant" then
+            local item = nil
+            for _, candidate in ipairs(lastSearch.items or {}) do
+                if candidate.itemId == selectedItemId then item = candidate break end
+            end
+            if item and item.reagents then resetOrderBring(item.reagents) else orderBring = {} end
+        end
     end
     if TB.RefreshOrderWindow then TB.RefreshOrderWindow() end
 end
@@ -3026,7 +3054,8 @@ local function firePendingPreview()
     if not previewDueAt or now() < previewDueAt then return end
     previewDueAt = nil
     if not (win and windowBot and selectedItemId) then return end
-    if orderKind ~= "farm" and orderKind ~= "craft" then return end
+    if orderKind ~= "farm" and orderKind ~= "craft" and orderKind ~= "buy" then return end
+    if orderKind == "buy" and not TB.PlayerBuyAllowed() then return end
     TB.RequestOrderPreview(windowBot, orderKind, selectedItemId, orderAmount, orderBring)
 end
 
@@ -3424,9 +3453,9 @@ local function createOrderStepThree(pane, base)
     previewLine:SetWidth(OW - 24); previewLine:SetJustifyH("LEFT")
     TB.SetTextColor(previewLine, color("muted"))
     win.previewLine = previewLine
-    -- "I bring it" ticks: one checkbox per craft reagent above the preview
-    -- line. The row names the reagent and its need count; auto-tick when
-    -- the player's bags hold the full need, manual toggle otherwise.
+    -- "I bring it" ticks: one checkbox per craft or enchant reagent above the
+    -- preview line. The row names the reagent and its need count; auto-tick
+    -- when the player's bags hold the full need, manual toggle otherwise.
     -- At most four rows fit; extras fold into the preview text.
     win.bringRows = {}
     for i = 1, 4 do
@@ -3554,18 +3583,19 @@ function TB.SendOrderFromStepThree()
         TB.SetOrderFeedback("This bot can't get it.", "warn")
         return
     end
+    local timeText = orderNoLimit and "no limit" or (orderHours .. "h")
+    local goldText = orderGold and (" " .. TB.OrderGoldText(orderGold)) or ""
     if orderKind == "enchant" then
         if selectedItemId and windowBot then
             confirmReplace(windowBot, function()
                 TB.SetOrderFeedback(TB.OrderTypeLabel(orderKind) .. " " .. item.item
-                    .. " sent, waiting for the server...", "pending")
-                TB.SendOrderGive(windowBot, "enchant", selectedItemId)
+                    .. " (" .. timeText .. goldText .. ") sent, waiting for the server...", "pending")
+                TB.SendOrderGive(windowBot, "enchant", selectedItemId, 1,
+                    orderNoLimit and "inf" or orderHours, false, orderGold, orderBring)
             end)
         end
         return
     end
-    local timeText = orderNoLimit and "no limit" or (orderHours .. "h")
-    local goldText = orderGold and (" " .. TB.OrderGoldText(orderGold)) or ""
     confirmReplace(windowBot, function()
         TB.SetOrderFeedback(TB.OrderTypeLabel(orderKind) .. " " .. item.item
             .. " x" .. orderAmount .. " (" .. timeText .. (orderKeep and ", keep" or "")
@@ -3619,12 +3649,6 @@ local function createWindow()
     win.stepLabel:SetPoint("TOPLEFT", win, "TOPLEFT", 12, -50)
     win.stepLabel:SetWidth(90); win.stepLabel:SetJustifyH("LEFT")
     TB.SetTextColor(win.stepLabel, color("title"))
-
-    win.wipNote = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    win.wipNote:SetPoint("TOPLEFT", win, "TOPLEFT", 12, -36)
-    win.wipNote:SetWidth(OW - 24); win.wipNote:SetJustifyH("LEFT")
-    win.wipNote:SetText("Work in progress, there may be bugs")
-    TB.SetTextColor(win.wipNote, { 1, 0.82, 0, 1 })
 
     win.stepOne = CreateFrame("Frame", nil, win, BackdropTemplateMixin and "BackdropTemplate" or nil)
     win.stepOne:SetPoint("TOPLEFT", win, "TOPLEFT", 0, 0)
@@ -4082,9 +4106,8 @@ function TB.RefreshOrderChrome(order)
     end
     if win.hoursBox then
         if isEnchantKind then
-            win.hoursBox:ClearFocus()
-            win.hoursBox:EnableMouse(false)
-            win.hoursBox:SetTextColor(0.5, 0.5, 0.5)
+            win.hoursBox:EnableMouse(true)
+            win.hoursBox:SetTextColor(orderNoLimit and 0.5 or 1, orderNoLimit and 0.5 or 1, orderNoLimit and 0.5 or 1)
         elseif orderNoLimit then
             win.hoursBox:ClearFocus()
             win.hoursBox:EnableMouse(false)
@@ -4101,27 +4124,23 @@ function TB.RefreshOrderChrome(order)
     end
     if win.noLimitBox and win.noLimitBox.SetChecked then
         win.noLimitBox:SetChecked(orderNoLimit and true or false)
-        if isEnchantKind then win.noLimitBox:Disable()
-        elseif TB.CanGiveOrders() then win.noLimitBox:Enable() else win.noLimitBox:Disable() end
+        if TB.CanGiveOrders() then win.noLimitBox:Enable() else win.noLimitBox:Disable() end
     end
     if win.goldBox then
-        if isEnchantKind then win.goldBox:EnableMouse(false)
-        elseif TB.CanGiveOrders() then win.goldBox:EnableMouse(true) end
+        if TB.CanGiveOrders() then win.goldBox:EnableMouse(true) end
     end
     if win.keepLabel then
         if isEnchantKind then win.keepLabel:SetTextColor(0.5, 0.5, 0.5)
         else TB.SetTextColor(win.keepLabel, color("muted")) end
     end
     if win.noLimitLabel then
-        if isEnchantKind then win.noLimitLabel:SetTextColor(0.5, 0.5, 0.5)
-        else TB.SetTextColor(win.noLimitLabel, color("muted")) end
+        TB.SetTextColor(win.noLimitLabel, color("muted"))
     end
     if win.goldLabel then
-        if isEnchantKind then win.goldLabel:SetTextColor(0.5, 0.5, 0.5)
-        else TB.SetTextColor(win.goldLabel, color("title")) end
+        TB.SetTextColor(win.goldLabel, color("title"))
     end
     if win.farmNote then
-        if isEnchantKind then win.farmNote:SetText("Meet the bot in Stormwind or Orgrimmar to trade the enchant.")
+        if isEnchantKind then win.farmNote:SetText("Meet the bot in Stormwind or Orgrimmar to trade the enchant. Tick materials you bring; the rest the bot gathers.")
         else win.farmNote:SetText("Bots farm like players: large amounts or rare drops can take very long or fail.") end
     end
     if win.previewLine then
@@ -4163,6 +4182,16 @@ function TB.RefreshOrderBringRows()
         and orderPreview.itemId == selectedItemId
         and orderPreview.want == orderAmount then
         reagents = orderPreview.reagents or {}
+    elseif win and not orderGuild and orderKind == "enchant" and selectedItemId then
+        -- The chosen spell's reagent catalogue (from the enchant search)
+        -- carries need/have per material; a tick hands that material to the
+        -- player to trade at the Meet.
+        for _, candidate in ipairs(lastSearch.items or {}) do
+            if candidate.itemId == selectedItemId then
+                reagents = candidate.reagents or {}
+                break
+            end
+        end
     end
     local shown = 0
     for i, box in ipairs(win and win.bringRows or {}) do
@@ -4204,6 +4233,13 @@ local altPass = nil
 local function confirmAltOrder(bot, again)
     local entry = TB.GetClaimedEntry and TB.GetClaimedEntry(bot)
     if not (entry and entry.alt) or altPass == bot then return true end
+    -- An offline alt, or one still in your party, does not run orders.
+    if not entry.online or entry.group then
+        if TB.SetStatus then
+            TB.SetStatus(bot .. " takes orders only while it plays on its own: log it in as a bot, then remove it from your party.", "muted")
+        end
+        return false
+    end
     StaticPopupDialogs["TORTOISEBOTSMANAGER_ALT_ORDER"] = {
         text = bot .. " is your own character, not a guild bot.\n\nAn order spends " .. bot
             .. "'s own gold and sends what it gets to the guild bank or by mail. Are you sure?",
@@ -4352,6 +4388,9 @@ function TB.PickGuildOrderBot(entry, bot)
                 verdict = "ok", zone = nil, chance = 0,
             } } }
         TB.SetOrderSelection(entry.id)
+        -- The WHO row names the spell but carries no reagents: ask the
+        -- per-bot catalogue so the "I bring it" ticks have rows.
+        TB.SendOrderSearch(bot, "enchant", name)
         return true
     end
     if not TB.OpenOrderWindow(bot) then return false end

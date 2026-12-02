@@ -49,7 +49,7 @@ While the server has not sent `TBM:CAPS`:
 | Bot stats / Who / Spec / Talents | `.bot stats <bot>` (needs TBF PR #203), `.bot who [all]`, `.tb spec <bot\|party> <tab\|name\|none>`, `.tb talents <bot>` |
 | Log out, Kick, Summon | `.tb logout <bot>`, `.tb ungroup <bot>`, `.tb tele <bot> to <you>` |
 | Personal craft order (Professions view) | `.tb craftorder create <bot> <item> <amount>` / `cancel <bot>` / `status <bot>` |
-| Guild order (Farm, Buy, Craft, Cancel, List) | `.tb guildorder create <bot> <item> <amount> <farm\|buy\|craft>` / `cancel <bot>` / `list` (hours, keep, gold, bring dropped) |
+| Guild order (Farm, Buy, Craft, Enchant, Cancel, List, steps, meet, rank, reassign) | Native `order …` over the addon channel once `guild-orders` / the `order` verb is advertised (hours, keep, gold and `bring=` ride natively). Older bridge servers: `.tb guildorder create <bot> <item> <amount> <farm\|buy\|craft>` / `cancel <bot>` / `list` (hours, keep, gold, bring dropped). |
 
 - `<scope>` is the targeted party bot, else `party <you>`.
 - The line goes as a **whisper to yourself**: the client blocks addons from sending to `/say`, and the server runs
