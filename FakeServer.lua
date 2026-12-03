@@ -22,7 +22,7 @@ local BOTS = { "Alpha", "Bravo" }
 local GUIDS = { Alpha = "101", Bravo = "102" }
 local CLASS_IDS = { Alpha = "1", Bravo = "5" }   -- warrior, priest
 local FAKE_VERBS = "roster,list,alts,behavior,inv,inventory,item,trade,professions,service,totem,choice,blessing,order,lootlog,loot,action,add,remove,logout,invite,uninvite,summon,role,autogear,maintenance,command,run,strategy,formation,downtime,features,help,hire,armory"
-local FAKE_CAPS = "order,order-steps,guild-order-steps,professions,blessing,blessing-player,choice,service,totem,behavior,inventory,loot-log,guild-bots,altsummary,run,hiring,hire-anywhere,armory"
+local FAKE_CAPS = "guild-orders,guild-order-steps,professions,blessing,blessing-player,choice,service,totem,behavior,inventory,loot-log,guild-bots,altsummary,run,hiring,hire-anywhere,armory"
 
 local function emit(line)
     if TB.trace and TB.TracePrint then TB.TracePrint("< " .. line .. "   [fake]") end
@@ -75,7 +75,7 @@ local function rosterStream()
     emit("TBM:ALTBOTS|")
     emit("TBM:ROSTER_END")
     emit("TBM:CLAIMED_BEGIN|1")
-    emit("TBM:CLAIMED|201|Goldie|3|60|online|1|Ironforge|0|164:300|1|Hunter")
+    emit("TBM:CLAIMED|201|Goldie|3|60|online|1|Ironforge|0|164:300|0|Hunter")
     emit("TBM:CLAIMED_END")
 end
 
@@ -150,9 +150,39 @@ end
 
 local function orderStream()
     emit("TBM:ORDER_ACCESS|0|Member|1|0|1|0")
-    emit("TBM:ORDER_BEGIN|1")
-    emit("TBM:ORDER|Goldie|craft|2318|Light Leather|0|10|waiting|needitems|Elwynn Forest|easy|2|0|-|-|0|2319:4;2320:2|-")
+    emit("TBM:ORDER_BEGIN|2")
+    emit("TBM:ORDER|Goldie|craft|2318|Light Leather|0|10|waiting|needitems|Elwynn Forest|easy|2|0|-|-|craft|2319:4;2320:2|-|-")
+    emit("TBM:ORDER|Silver|craft|2319|Medium Leather|1|5|working|-|-|-|-|-|Goldie|-|sub|-|-")
     emit("TBM:ORDER_END")
+end
+
+local function orderStepsStream(bot)
+    emit("TBM:ORDER_STEPS_BEGIN|" .. bot .. "|2|0")
+    emit("TBM:ORDER_STEP|" .. bot .. "|12|working|-|craft|2318")
+    emit("TBM:ORDER_STEP|" .. bot .. "|3|working|-|bank|2318")
+    emit("TBM:ORDER_STEPS_END|" .. bot)
+end
+
+local function orderWhoStream(kind)
+    emit("TBM:ORDER_WHO_BEGIN|" .. kind .. "|1")
+    if kind == "enchant" then
+        emit("TBM:ORDER_WHO|enchant|7428|Enchant Weapon - Minor Beastslayer|1|weapon|1|Alpha:100:2:2:0")
+    else
+        emit("TBM:ORDER_WHO|craft|2318|Light Leather|1|leather|1|Alpha:165:2:2:0")
+    end
+    emit("TBM:ORDER_WHO_END")
+end
+
+local function orderItemsStream()
+    emit("TBM:ORDER_ITEMS_BEGIN|1")
+    emit("TBM:ORDER_ITEM|2318|Light Leather|1|drop,skin|1|165|ok|Elwynn Forest|12|easy|leather")
+    emit("TBM:ORDER_ITEMS_END")
+end
+
+local function orderEnchantsStream()
+    emit("TBM:ORDER_ENCHANTS_BEGIN|1")
+    emit("TBM:ORDER_ENCHANT|7428|Enchant Weapon - Minor Beastslayer|weapon|1|ok|10940:2:0")
+    emit("TBM:ORDER_ENCHANTS_END")
 end
 
 -- One reply per command. Returns true when the fake server answered; it always
@@ -252,13 +282,36 @@ function TB.FakeServerSend(cmd)
     if verb == "order" then
         local sub = string.match(rest, "^(%S+)")
         sub = string.lower(sub or "")
-        if sub == "list" or sub == "search" then
+        if sub == "list" then
             orderStream()
             return true
         end
-        local bot = string.match(rest, "^%S+%s+(%S+)")
+        if sub == "search" then
+            local first, second = string.match(rest, "^search%s+(%S+)%s*(%S*)")
+            first = string.lower(first or "")
+            second = string.lower(second or "")
+            if first == "craft" or first == "enchant" then
+                orderWhoStream(first)
+            elseif second == "enchant" then
+                orderEnchantsStream()
+            else
+                orderItemsStream()
+            end
+            return true
+        end
+        local bot, action = string.match(rest, "^(%S+)%s+(%S+)")
+        action = string.lower(action or "")
+        if action == "steps" then
+            orderStepsStream(bot or "Goldie")
+            return true
+        end
+        if action == "meet" then
+            emit("TBM:ACTION_ACK|order|bot:" .. (bot or "Goldie") .. "|1|meet coming")
+            return true
+        end
         emit("TBM:ACTION_ACK|order|bot:" .. (bot or "Goldie") .. "|1|"
-            .. (sub == "access" and "access" or sub == "rank" and "rank" or sub == "reassign" and "reassign" or "farm"))
+            .. (sub == "access" and "access" or sub == "rank" and "rank"
+                or sub == "reassign" and "reassign" or action ~= "" and action or "farm"))
         return true
     end
     if verb == "lootlog" or verb == "loot" then

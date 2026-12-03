@@ -2535,6 +2535,32 @@ do
     TB.BuildGuildRowMenu("Myalt", function(item) table.insert(labels, item.text) end)
     for _, label in ipairs(labels) do assert(label ~= "Release", "an alt has no Release entry") end
 end
+-- An offline alt, or one still in your party, is listed but takes no order.
+TB.OnSystemMessage("TBM:CLAIMED_BEGIN|3")
+TB.OnSystemMessage("TBM:CLAIMED|307|Sleepy|1|20|offline|0|-|0|-|1")
+TB.OnSystemMessage("TBM:CLAIMED|308|Partyalt|5|30|online|1|Ironforge|0|-|1")
+TB.OnSystemMessage("TBM:CLAIMED|309|Freealt|8|40|online|0|Ironforge|0|-|1")
+TB.OnSystemMessage("TBM:CLAIMED_END")
+do
+    local status = nil
+    local realSetStatus = TB.SetStatus
+    TB.SetStatus = function(msg) status = msg end
+    for _, name in ipairs({ "Sleepy", "Partyalt" }) do
+        lastPopupShown = nil
+        assert(TB.OpenOrderWindow(name) == false and lastPopupShown == nil,
+            name .. " opens no order window and asks nothing")
+        assert(status and string.find(status, "plays on its own", 1, true),
+            name .. " says why it takes no order")
+        status = nil
+    end
+    lastPopupShown = nil
+    assert(TB.OpenOrderWindow("Freealt") == false
+        and lastPopupShown == "TORTOISEBOTSMANAGER_ALT_ORDER",
+        "an online alt outside the party still asks the order confirmation")
+    lastPopupShown = nil
+    TB.CloseOrderWindow()
+    TB.SetStatus = realSetStatus
+end
 -- Back to the original rows for the UI block below.
 TB.OnSystemMessage("TBM:CLAIMED_BEGIN|3")
 TB.OnSystemMessage("TBM:CLAIMED|201|Goldie|1|60|online|0|Ironforge|1")
@@ -4475,6 +4501,7 @@ assert(TB.OrderDifficultyLabel("-") == nil and TB.OrderDifficultyLabel(nil) == n
 assert(TB.OrderReasonLabel("elite") == "only from elite creatures", "elite gets a plain reason")
 assert(TB.OrderReasonLabel("timeout") == "farm time ran out", "timeout gets a plain reason")
 assert(TB.OrderReasonLabel("noprogress") == "no progress - the bot found nothing to farm", "noprogress gets a plain reason")
+assert(TB.OrderReasonLabel("dangerous") == "too dangerous for the bot's level", "dangerous gets a plain reason")
 local searchItemCat = TB.ParseOrderItemLine("TBM:ORDER_ITEM|2319|Medium Leather|1|drop,skin|16|393:100|ok|Ashenvale|50|hard|leather")
 assert(searchItemCat and searchItemCat.difficulty == "hard" and searchItemCat.category == "leather",
     "search items parse the new category field")
@@ -5104,6 +5131,9 @@ TB.OnSystemMessage("TBM:CAPS|pull-seconds,flee,inventory,behavior,claimed-roster
 assert(TB.PlayerBuyAllowed() == true, "guild-orders without the token keeps Buy")
 now = now + 1
 assert(TB.SendOrderGive("Goldie", "buy", 2318, 10) == true, "Buy sends without the token")
+now = now + 1
+assert(TB.RequestOrderPreview("Goldie", "buy", 2318, 10) == true, "Buy previews go out while allowed")
+assert(lastAddon() == "order Goldie preview buy 2318 10", "the Buy preview names bot, kind, item and amount")
 TB.OnSystemMessage("TBM:CAPS|pull-seconds,flee,inventory,behavior,claimed-roster,guild-orders,guild-order-nobuy")
 assert(TB.PlayerBuyAllowed() == false, "the nobuy token refuses player Buy")
 assert(TB.SendOrderGive("Goldie", "buy", 2318, 10) == false, "Buy never goes out while refused")
@@ -5133,6 +5163,71 @@ TB.OnSystemMessage("TBM:CAPS|pull-seconds,flee,inventory,behavior,claimed-roster
 assert(TB.PlayerBuyAllowed() == true, "losing the token allows Buy again")
 assert(TB.orderWindow.kindPills.buy:IsVisible(), "the Buy pill returns with the token gone")
 TB.CloseOrderWindow()
+
+do
+-- ── Enchant orders carry hours, gold and bring= (upgraded server) ─────────
+now = now + 1
+assert(TB.SendOrderGive("Goldie", "enchant", 7428, 1, "inf", false, 500, { 10940 }) == true,
+    "an enchant give sends")
+assert(lastAddon() == "order Goldie enchant 7428 inf gold=500 bring=10940",
+    "an enchant give carries the time limit, gold cap and brought materials")
+now = now + 1
+TB.OnSystemMessage("TBM:ACTION_ERR|order|invalid|unknown enchant option")
+assert(lastAddon() == "order Goldie enchant 7428 inf gold=500",
+    "an old server sheds bring= first")
+now = now + 1
+TB.OnSystemMessage("TBM:ACTION_ERR|order|invalid|unknown enchant option")
+assert(lastAddon() == "order Goldie enchant 7428 inf",
+    "then the gold cap")
+now = now + 1
+TB.OnSystemMessage("TBM:ACTION_ERR|order|invalid|unknown enchant option")
+assert(lastAddon() == "order Goldie enchant 7428 24",
+    "a refused inf retries once as 24 hours")
+now = now + 1
+TB.OnSystemMessage("TBM:ACTION_ERR|order|invalid|unknown enchant option")
+assert(lastAddon() == "order Goldie enchant 7428",
+    "and the bare enchant id last")
+now = now + 1
+assert(TB.SendOrderGive("Goldie", "enchant", 7428, 1) == true
+    and lastAddon() == "order Goldie enchant 7428",
+    "an enchant give without options stays bare")
+
+-- The chosen spell's reagents become "I bring it" ticks at Send.
+itemCache[10940] = { name = "Strange Dust", quality = 1, texture = "Interface\\Icons\\INV_Misc_Dust_02" }
+assert(TB.OpenOrderWindow("Goldie"), "the window opens for the enchant flow")
+TB.SetOrderKind("enchant")
+now = now + 1
+assert(TB.SendOrderSearch("Goldie", "enchant", "beastslayer") == true, "an enchant search sends")
+assert(lastAddon() == "order search Goldie enchant beastslayer", "the enchant search names bot and text")
+TB.OnSystemMessage("TBM:ORDER_ENCHANTS_BEGIN|1")
+TB.OnSystemMessage("TBM:ORDER_ENCHANT|7428|Enchant Weapon - Minor Beastslayer|weapon|1|ok|10940:2:0")
+TB.OnSystemMessage("TBM:ORDER_ENCHANTS_END")
+local enchantRow = TB.GetOrderSearch().items[1]
+assert(enchantRow and enchantRow.itemId == 7428 and enchantRow.reagents and enchantRow.reagents[1].itemId == 10940,
+    "the enchant row carries its reagents")
+TB.SetOrderSelection(7428)
+TB.SetOrderStep(3)
+TB.RefreshOrderWindow()
+local bringBox = TB.orderWindow.bringRows[1]
+assert(bringBox:IsVisible() and bringBox.bringId == 10940
+    and string.find(bringBox.bringLabel:GetText(), "Strange Dust x2", 1, true) ~= nil,
+    "an enchant reagent shows as an I-bring row")
+this = bringBox
+bringBox.scripts.OnClick(bringBox)
+assert(TB.OrderBringTicked(TB.GetOrderBring(), 10940), "ticking the row brings that material")
+TB.SetOrderGold(500)
+TB.SetOrderNoLimit(true)
+now = now + 1
+TB.orderWindow.sendBtn.scripts.OnClick(TB.orderWindow.sendBtn)
+assert(lastAddon() == "order Goldie enchant 7428 inf gold=500 bring=10940",
+    "Send carries the enchant options and the ticked material")
+TB.CloseOrderWindow()
+TB.SetOrderGold(nil)
+TB.SetOrderBring({})
+itemCache[10940] = nil
+now = now + 5
+
+end
 
 -- Preview lines parse strictly: eleven fields, eleven colon counts, sane numbers.
 local previewLine = "TBM:ORDER_PREVIEW|Goldie|craft|3860|Iron Buckle|5|5|-|-|2319:8:3:1:2:2:Ashenvale:1:0:1:1;2320:2:0:0:0:0:-:0:0:2:0|40|-"
@@ -5176,11 +5271,13 @@ assert(string.find(TB.OrderPreviewText(cappedPreview), "Spends at most: 2g.", 1,
     "a capped preview names the gold cap")
 -- The reply commits only for the pending pick; anything else is ignored.
 assert(TB.OpenOrderWindow("Goldie"), "the window reopens for the preview reply")
+now = now + 1
 TB.SetOrderKind("farm")
 TB.SendOrderSearch("Goldie", "farm", "leather")
 TB.OnSystemMessage("TBM:ORDER_ITEMS_BEGIN|1")
 TB.OnSystemMessage("TBM:ORDER_ITEM|2318|Light Leather|1|drop,skin|5|393:1|ok|Ashenvale|70")
 TB.OnSystemMessage("TBM:ORDER_ITEMS_END")
+now = now + 1
 this = TB.orderWindow.resultRows[1]
 TB.orderWindow.resultRows[1].scripts.OnClick(TB.orderWindow.resultRows[1])
 assert(TB.GetOrderSelection() == 2318, "the window picks the item")
@@ -5420,7 +5517,7 @@ local function enchantOrderChecks()
     assert(TB.GetOrderSelection() == 27951, "an enchant row is picked by spell id")
     now = now + 1
     TB.orderWindow.sendBtn.scripts.OnClick(TB.orderWindow.sendBtn)
-    assert(lastAddon() == "order Goldie enchant 27951", "Send gives the spell id, nothing else")
+    assert(lastAddon() == "order Goldie enchant 27951 inf", "Send gives the spell id and the chosen no-limit time")
     now = now + 1
     TB.OnSystemMessage("TBM:ACTION_ACK|order|bot:Goldie|1|enchant")
     assert(not TB.orderWindow:IsVisible(), "an enchant ACK closes the window")
@@ -5606,7 +5703,7 @@ assert(not TB.IsOrderGuildMode() and TB.GetOrderWindowBot() == "Goldie"
     "clicking an enchant bot opens its enchant flow with the spell picked")
 now = now + 1
 TB.orderWindow.sendBtn.scripts.OnClick(TB.orderWindow.sendBtn)
-assert(lastAddon() == "order Goldie enchant 7418", "the picked spell sends as the enchant order")
+assert(lastAddon() == "order Goldie enchant 7418 inf", "the picked spell sends as the enchant order")
 TB.CloseOrderWindow()
 -- Bring parsing: the new trailing field, old servers without it stay empty.
 local bringPreview = TB.ParseOrderPreviewLine("TBM:ORDER_PREVIEW|Goldie|craft|3860|Iron Buckle|5|5|-|-|2319:8:3:1:2:2:Ashenvale:1:0:1:1|40|-|2319")
@@ -5715,7 +5812,7 @@ TB.CloseOrderWindow()
                 and win.stepTwo.visible == (step == 2)
                 and win.stepThree.visible == (step == 3), where .. ": only the step pane shows")
             local chrome = {}
-            for _, w in ipairs({ win.title, win.head, win.wipNote, win.stepLabel, win.backBtn, win.nextBtn,
+            for _, w in ipairs({ win.title, win.head, win.stepLabel, win.backBtn, win.nextBtn,
                 win.statusLine, win.feedbackLine, win.closeBtn,
                 win.headerBand, win.headerRule, win.headerLine,
                 win.stepOne, win.stepTwo, win.stepThree }) do
