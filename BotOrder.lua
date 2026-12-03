@@ -86,7 +86,7 @@
 -- <reason> "-" means none; <zone> "-" means none; <chance> is percent.
 -- <difficulty> is easy / medium / hard ("-" or a missing field on old
 -- servers means none); <reason> and <verdict> may be "elite", "timeout",
--- "noprogress", "needitems", "nobanker", "bankdenied", "noauctioneer" or
+-- "noprogress", "dangerous", "needitems", "nobanker", "bankdenied", "noauctioneer" or
 -- "nolisting" (the last four ride state "working"). <keep> is keep or "-" (missing on old servers means not
 -- keep); a keep order that delivered sits in state "stocked" until the bank
 -- runs low. <hours> is whole hours or "inf" for no limit (missing on
@@ -196,6 +196,7 @@ local REASON_LABEL = {
     noauctioneer = "no auctioneer in reach", nolisting = "nothing fitting on the AH",
     enchant = "enchants cannot be ordered yet", bound = "soulbound when made",
     needsprofession = "needs a profession to use", cooldown = "long recipe cooldown",
+    dangerous = "too dangerous for the bot's level",
 }
 local SOURCE_LABEL = { drop = "drop", skin = "skin", herb = "herb", ore = "ore", fish = "fish", craft = "craft", ah = "AH" }
 local SKILL_NAMES = {
@@ -2942,6 +2943,8 @@ function TB.OrderItemDetail(item, kind, amount, level)
             return "needs level 10"
         elseif verdict == "norange" and level then
             return "no source near level " .. level
+        elseif verdict == "dangerous" and level then
+            return "Can't: every source is too dangerous at level " .. level
         end
         local reason = TB.OrderReasonLabel(item.verdict)
         return "Can't: " .. (reason or item.verdict)

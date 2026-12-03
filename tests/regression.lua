@@ -4501,6 +4501,7 @@ assert(TB.OrderDifficultyLabel("-") == nil and TB.OrderDifficultyLabel(nil) == n
 assert(TB.OrderReasonLabel("elite") == "only from elite creatures", "elite gets a plain reason")
 assert(TB.OrderReasonLabel("timeout") == "farm time ran out", "timeout gets a plain reason")
 assert(TB.OrderReasonLabel("noprogress") == "no progress - the bot found nothing to farm", "noprogress gets a plain reason")
+assert(TB.OrderReasonLabel("dangerous") == "too dangerous for the bot's level", "dangerous gets a plain reason")
 local searchItemCat = TB.ParseOrderItemLine("TBM:ORDER_ITEM|2319|Medium Leather|1|drop,skin|16|393:100|ok|Ashenvale|50|hard|leather")
 assert(searchItemCat and searchItemCat.difficulty == "hard" and searchItemCat.category == "leather",
     "search items parse the new category field")
