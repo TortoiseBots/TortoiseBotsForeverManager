@@ -34,6 +34,8 @@ local PAT = {
     alreadyOnline = "already online and cannot be claimed",
     sameAccount   = "You may only control characters on your account",
     summoning     = "Summoning (.+) to a safe position near you",    -- native safe-position summon
+    summonStarted = "^TortoiseBots: summon (%S+): ok",                -- Forever player layer: "summon <bot>: ok started; ..."
+    summonRefused = "^TortoiseBots: summon: refused",                 -- Forever player layer: "summon: refused <code>: <text>"
     summonFail    = "cannot be summoned",
     alreadySummon = "already being summoned",
     inviteSent    = "Invitation sent to bot",
@@ -1155,8 +1157,9 @@ function TB.OnSystemMessage(msg)
         if TB.SetStatus then TB.SetStatus(msg, "pending") end
         TB.RequestPollSoon(C.POLL_AFTER_ADD); handled = true
 
-    elseif string.find(msg, PAT.summoning) then
+    elseif string.find(msg, PAT.summoning) or string.find(msg, PAT.summonStarted) then
         local _, _, botName = string.find(msg, "Summoning (%S+)")
+        if not botName then _, _, botName = string.find(msg, PAT.summonStarted) end
         if botName then
             if TB.AcknowledgeOperation then TB.AcknowledgeOperation(botName, "summon") end
             -- Without this a Summon Party batch never hears the success,
@@ -1242,7 +1245,8 @@ function TB.OnSystemMessage(msg)
     elseif string.find(msg, PAT.summonFailed) or string.find(msg, PAT.summonNoWorld)
         or string.find(msg, PAT.summonTeleporting) or string.find(msg, PAT.summonTaxi)
         or string.find(msg, PAT.summonFail) or string.find(msg, PAT.alreadySummon)
-        or string.find(msg, PAT.summonAssignFailed) or string.find(msg, PAT.summonRestricted) then
+        or string.find(msg, PAT.summonAssignFailed) or string.find(msg, PAT.summonRestricted)
+        or string.find(msg, PAT.summonRefused) then
         markFailure(msg, false, "summon"); handled = true
 
     elseif string.find(msg, PAT.followFailed) then

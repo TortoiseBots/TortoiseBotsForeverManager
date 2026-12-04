@@ -693,6 +693,24 @@ do
         "an unanswered Summon Party ends without re-summoning anyone")
     TB._s = nil
 end
+do
+    -- TortoiseBotsForever's player layer answers in its own words, mirrored on
+    -- the TBM channel: "summon <bot>: ok started" and "summon: refused <code>".
+    now = now + 100
+    TB._s = table.getn(sent)
+    TB.QueueRosterBatch("summon", { "Alpha", "Gamma" })
+    assert(sent[table.getn(sent)] == ".bot summon Alpha", "Summon Party (Forever) starts with the first bot")
+    now = now + 1
+    TB.OnAddonMessage("TBM", "TortoiseBots: summon Alpha: ok started; it arrives next to you", "WHISPER", "Me")
+    TB.OnAddonMessage("TBM", "TBM:ACTION_ACK|summon|bot:Alpha|1|started; it arrives next to you", "WHISPER", "Me")
+    assert(sent[table.getn(sent)] == ".bot summon Gamma", "a Forever 'summon <bot>: ok' moves the batch to the next bot")
+    now = now + 1
+    TB.OnAddonMessage("TBM", "TortoiseBots: summon: refused in-battleground: a battleground is not a place to summon to or from", "WHISPER", "Me")
+    TB.OnAddonMessage("TBM", "TBM:ACTION_ERR|summon|in-battleground|a battleground is not a place to summon to or from", "WHISPER", "Me")
+    assert(not TB.IsRosterBatchActive("summon"), "a Forever refusal counts as that bot's answer and ends the batch")
+    assert(table.getn(sent) == TB._s + 2, "each bot is summoned exactly once (Forever replies)")
+    TB._s = nil
+end
 partyMembers = { "Gamma" }
 event, this = "GROUP_ROSTER_UPDATE", groupWatcher
 groupWatcher.scripts.OnEvent(groupWatcher)
